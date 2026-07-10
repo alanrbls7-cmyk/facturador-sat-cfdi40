@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Facturador SAT — CFDI 4.0</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+</div>
+
+<!-- Header -->
+<header class="app-header">
+    <h1>📄 Facturador SAT <span class="badge">CFDI 4.0</span></h1>
+    <nav>
+        <button class="nav-btn active" data-tab="nueva" onclick="navigate('nueva')">➕ Nueva Factura</button>
+        <button class="nav-btn" data-tab="historial" onclick="navigate('historial')">📋 Historial</button>
+        <button class="nav-btn" data-tab="config" onclick="navigate('config')">⚙️ Configuración</button>
+    </nav>
+</header>
+
+<!-- ==================== TAB: NUEVA FACTURA ==================== -->
+<div id="tab-nueva" class="container">
+    <!-- Wizard Progress -->
+    <div class="wizard-progress" id="wizardProgress">
+        <div class="step active" data-step="1">1️⃣ Subir CSF</div>
+        <div class="step" data-step="2">2️⃣ Verificar Datos</div>
+        <div class="step" data-step="3">3️⃣ Datos Factura</div>
+        <div class="step" data-step="4">4️⃣ Timbrar</div>
+        <div class="step" data-step="5">✅ Resultado</div>
+    </div>
+
+    <!-- ===== STEP 1: Upload CSF ===== -->
+    <div class="wizard-panel active" data-step="1">
+        <div class="card">
+            <div class="card-header">📎 Sube tu Constancia de Situación Fiscal (CSF)</div>
+            <p class="text-muted mb-4">
+                Descarga tu CSF desde el portal del SAT (formato PDF) y súbela aquí.
+                Extraeremos automáticamente tu RFC, Razón Social, Código Postal y Régimen Fiscal.
+            </p>
+            <div class="drop-zone" id="csfDropZone">
+                <div class="icon">📤</div>
+                <p><strong>Arrastra tu archivo CSF aquí</strong></p>
+                <p>o</p>
+                <button class="btn btn-outline" id="csfFileBtn">Seleccionar archivo PDF</button>
+                <input type="file" id="csfFileInput" accept=".pdf" hidden>
+            </div>
+            <div id="csfResult" class="hidden mt-4">
+                <h4 style="margin-bottom:12px">📋 Datos extraídos:</h4>
+                <table>
+                    <tr><td style="font-weight:600;width:180px">RFC</td><td id="csfRfc"></td></tr>
+                    <tr><td style="font-weight:600">Nombre / Razón Social</td><td id="csfNombre"></td></tr>
+                    <tr><td style="font-weight:600">Código Postal</td><td id="csfCp"></td></tr>
+                    <tr><td style="font-weight:600">Régimen Fiscal</td><td id="csfRegimen"></td></tr>
+                </table>
+                <div id="csfConfidence" class="hidden mt-4"></div>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-primary" id="step1Next" disabled onclick="checkContinueStep1()">
+                    Confirmar y Continuar →
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== STEP 2: Verify Data ===== -->
+    <div class="wizard-panel" data-step="2">
+        <div class="card">
+            <div class="card-header">🔍 Verifica tus datos fiscales</div>
+            <p class="text-muted mb-4">Revisa y corrige si es necesario los datos extraídos de tu CSF. Estos datos se usarán como emisor en tus facturas.</p>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>RFC del Emisor</label>
+                    <input type="text" id="vfyRfc" placeholder="EKU9003173C9">
+                </div>
+                <div class="form-group">
+                    <label>Código Postal</label>
+                    <input type="text" id="vfyCp" placeholder="45030" maxlength="5">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Nombre / Razón Social</label>
+                <input type="text" id="vfyNombre" placeholder="Nombre o razón social">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Código de Régimen Fiscal</label>
+                    <input type="text" id="vfyRegimenCodigo" placeholder="601" maxlength="3">
+                </div>
+                <div class="form-group">
+                    <label>Régimen Fiscal (Descripción)</label>
+                    <input type="text" id="vfyRegimen" placeholder="601 - General de Ley Personas Morales">
+                </div>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-outline" onclick="goToStep(1)">← Atrás</button>
+                <button class="btn btn-primary" id="step2Next" onclick="checkContinueStep2()">
+                    Guardar y Continuar →
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== STEP 3: Invoice Form ===== -->
+    <div class="wizard-panel" data-step="3">
+        <div class="card">
+            <div class="card-header">👤 Datos del Cliente (Receptor)</div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>RFC del Cliente *</label>
+                    <input type="text" id="receptorRfc" placeholder="XAXX010101000" style="text-transform:uppercase">
+                </div>
+                <div class="form-group">
+                    <label>Código Postal</label>
+                    <input type="text" id="receptorCp" placeholder="45030" maxlength="5">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Nombre / Razón Social *</label>
+                <input type="text" id="receptorNombre" placeholder="Nombre del cliente">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Régimen Fiscal</label>
+                    <select id="receptorRegimen">
+                        <option value="612">612 - Personas Físicas con Act. Empresariales</option>
+                        <option value="601">601 - General de Ley Personas Morales</option>
+                        <option value="616">616 - Sin obligaciones fiscales</option>
+                        <option value="626">626 - Régimen Simplificado de Confianza</option>
+                        <option value="608">608 - Demás ingresos</option>
+                        <option value="621">621 - Incorporación Fiscal</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Uso del CFDI</label>
+                    <select id="usoCFDI">
+                        <option value="G01">G01 - Adquisición de mercancías</option>
+                        <option value="G03" selected>G03 - Gastos en general</option>
+                        <option value="D01">D01 - Honorarios médicos/dentales y gastos hospitalarios</option>
+                        <option value="D10">D10 - Pagos por servicios educativos (colegiaturas)</option>
+                        <option value="I01">I01 - Construcciones</option>
+                        <option value="P01">P01 - Por definir</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                📦 Conceptos
+                <button class="btn btn-sm btn-outline" id="addConceptoBtn" style="margin-left:auto">+ Agregar Concepto</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Cant.</th>
+                            <th>Clave SAT</th>
+                            <th>Descripción</th>
+                            <th>Valor Unit.</th>
+                            <th>Importe</th>
+                            <th>IVA</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="conceptosBody">
+                        <tr class="concepto-row">
+                            <td><input type="number" class="cantidad" value="1" min="0.000001" step="0.000001" style="width:70px"></td>
+                            <td><input type="text" class="clave" value="85121606" style="width:100px"></td>
+                            <td><input type="text" class="descripcion" value="" style="width:200px" placeholder="Ej: Consulta dental"></td>
+                            <td><input type="number" class="vunitario" value="0" min="0" step="0.01" style="width:110px"></td>
+                            <td><input type="number" class="importe" value="0" min="0" step="0.01" style="width:110px" readonly></td>
+                            <td><span class="iva-calc">$0.00</span></td>
+                            <td><button type="button" class="btn btn-sm btn-outline remove-concepto-btn" title="Quitar">&times;</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="totals-box">
+                <div class="total-line"><span>Subtotal</span><span id="calcSubtotal">$0.00</span></div>
+                <div class="total-line"><span>IVA (16%)</span><span id="calcIVA">$0.00</span></div>
+                <div class="total-line total"><span>TOTAL</span><span id="calcTotal">$0.00</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">💳 Datos de Pago</div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Forma de Pago</label>
+                    <select id="formaPago">
+                        <option value="03" selected>03 - Transferencia electrónica de fondos</option>
+                        <option value="01">01 - Efectivo</option>
+                        <option value="02">02 - Cheque nominativo</option>
+                        <option value="04">04 - Tarjeta de crédito</option>
+                        <option value="28">28 - Tarjeta de débito</option>
+                        <option value="99">99 - Por definir</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Método de Pago</label>
+                    <select id="metodoPago">
+                        <option value="PUE" selected>PUE - Pago en una sola exhibición</option>
+                        <option value="PPD">PPD - Pago en parcialidades o diferido</option>
+                    </select>
+                </div>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-outline" onclick="goToStep(2)">← Atrás</button>
+                <button class="btn btn-outline" onclick="previewInvoice()">👁 Vista Previa</button>
+                <button class="btn btn-success" id="step3Stamp" onclick="stampDirect()">
+                    ⚡ Timbrar Directo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== STEP 4: Preview & Timbrar ===== -->
+    <div class="wizard-panel" data-step="4">
+        <div class="card">
+            <div class="card-header">📋 Resumen de Factura</div>
+            <div id="previewContent" class="hidden">
+                <p>Factura <strong id="previewInvoiceId"></strong></p>
+                <div class="totals-box mt-4">
+                    <div class="total-line"><span>Subtotal</span><span id="previewSubtotal">$0.00</span></div>
+                    <div class="total-line"><span>IVA (16%)</span><span id="previewIVA">$0.00</span></div>
+                    <div class="total-line total"><span>TOTAL</span><span id="previewTotal">$0.00</span></div>
+                </div>
+            </div>
+
+            <div id="csdPasswordGroup" class="hidden mt-4">
+                <div class="form-group">
+                    <label>Contraseña de tu llave privada (CSD)</label>
+                    <input type="password" id="csdPassword" placeholder="Contraseña del archivo .key">
+                    <small class="text-muted">Tu contraseña solo se usa en memoria y nunca se almacena.</small>
+                </div>
+            </div>
+
+            <div class="alert alert-info mt-4" id="previewHelp">
+                ℹ️ Haz clic en "Vista Previa" desde el paso anterior para revisar los datos antes de timbrar.
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-outline" onclick="goToStep(3)">← Atrás</button>
+                <button class="btn btn-success" id="step4Stamp" onclick="TimbradoStep.submit('stamp')">
+                    🔐 Timbrar Factura
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== STEP 5: Result ===== -->
+    <div class="wizard-panel" data-step="5">
+        <!-- Success -->
+        <div class="card result-card hidden" id="resultSuccess">
+            <div class="icon-big">✅</div>
+            <h2>¡Factura Timbrada Exitosamente!</h2>
+            <p class="text-muted">UUID de la factura:</p>
+            <div class="uuid-display" id="resultUUID"></div>
+            <p class="text-muted mt-2">Factura #<span id="resultInvoiceId"></span></p>
+            <div class="btn-group" style="justify-content:center">
+                <a class="btn btn-primary" id="downloadXmlLink" href="#" onclick="downloadResult('xml')">📥 Descargar XML</a>
+                <a class="btn btn-outline" id="downloadPdfLink" href="#" onclick="downloadResult('pdf')">📄 Descargar PDF</a>
+                <button class="btn btn-outline" onclick="newInvoice()">➕ Nueva Factura</button>
+            </div>
+            <p class="text-muted mt-4" style="font-size:12px">
+                Verifica en: <a href="https://verificacfdi.facturaelectronica.sat.gob.mx/" target="_blank" rel="noopener">verificacfdi.facturaelectronica.sat.gob.mx</a>
+            </p>
+        </div>
+
+        <!-- Error -->
+        <div class="card result-card hidden" id="resultError">
+            <div class="icon-big">❌</div>
+            <h2>Error al Timbrar</h2>
+            <div class="alert alert-error mt-4" id="errorMessage"></div>
+            <p class="text-muted mt-2" id="errorInvoiceId"></p>
+            <div class="btn-group" style="justify-content:center">
+                <button class="btn btn-outline" onclick="goToStep(4)">← Intentar de nuevo</button>
+                <button class="btn btn-primary" onclick="newInvoice()">➕ Nueva Factura</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== TAB: HISTORIAL ==================== -->
+<div id="tab-historial" class="container hidden">
+    <div class="card">
+        <div class="card-header">📋 Historial de Facturas</div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Folio</th>
+                        <th>Estatus</th>
+                        <th>Cliente</th>
+                        <th>RFC</th>
+                        <th>Total</th>
+                        <th>Creada</th>
+                        <th>Timbrada</th>
+                        <th>Descargas</th>
+                    </tr>
+                </thead>
+                <tbody id="historyTableBody">
+                    <tr><td colspan="8" class="text-center text-muted">Cargando...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== TAB: CONFIGURACIÓN ==================== -->
+<div id="tab-config" class="container hidden">
+    <div class="card">
+        <div class="card-header">⚙️ Datos del Emisor</div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>RFC</label>
+                <input type="text" id="cfgEmisorRfc">
+            </div>
+            <div class="form-group">
+                <label>Código Postal</label>
+                <input type="text" id="cfgEmisorCp">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Nombre / Razón Social</label>
+            <input type="text" id="cfgEmisorNombre">
+        </div>
+        <div class="form-group">
+            <label>Régimen Fiscal</label>
+            <input type="text" id="cfgEmisorRegimen" placeholder="601">
+        </div>
+        <button class="btn btn-primary" onclick="saveConfig()">💾 Guardar Configuración</button>
+    </div>
+
+    <div class="card">
+        <div class="card-header">🔐 Certificado de Sello Digital (CSD)</div>
+        <p id="cfgCsdStatus" class="mb-4">Cargando...</p>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Archivo .cer</label>
+                <input type="file" id="csdCerFile" accept=".cer">
+            </div>
+            <div class="form-group">
+                <label>Archivo .key</label>
+                <input type="file" id="csdKeyFile" accept=".key">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Contraseña de la llave (.key)</label>
+                <input type="password" id="csdKeyPassword" placeholder="Contraseña actual del .key">
+            </div>
+            <div class="form-group">
+                <label>Contraseña maestra (nueva, para proteger tu CSD aquí)</label>
+                <input type="password" id="csdMasterPassword" placeholder="Crea una frase segura">
+            </div>
+        </div>
+        <button class="btn btn-primary" onclick="uploadCSD()">📤 Cargar CSD</button>
+    </div>
+
+    <div class="card">
+        <div class="card-header">🌐 Configuración del PAC</div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Proveedor PAC</label>
+                <select id="cfgPacType">
+                    <option value="finkok">Finkok (SOAP)</option>
+                    <option value="facturama">Facturama (REST)</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Usuario PAC</label>
+                <input type="text" id="cfgPacUsername" placeholder="Usuario del PAC">
+            </div>
+            <div class="form-group">
+                <label>Contraseña PAC</label>
+                <input type="password" id="cfgPacPassword" placeholder="Contraseña del PAC">
+            </div>
+        </div>
+        <button class="btn btn-primary" onclick="saveConfig()">💾 Guardar PAC</button>
+    </div>
+</div>
+
+<!-- JS Modules -->
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+<script src="js/csf-upload.js"></script>
+<script src="js/client-verify.js"></script>
+<script src="js/invoice-form.js"></script>
+<script src="js/preview-timbrado.js"></script>
+<script src="js/history.js"></script>
+
+<script>
+/* === Wizard Navigation === */
+
+function goToStep(n) {
+    AppState.currentStep = n;
+
+    // Update step indicators
+    document.querySelectorAll('#wizardProgress .step').forEach(el => {
+        const step = parseInt(el.dataset.step);
+        el.classList.remove('active', 'completed');
+        if (step < n) el.classList.add('completed');
+        if (step === n) el.classList.add('active');
+    });
+
+    // Show current panel
+    document.querySelectorAll('.wizard-panel').forEach(el => {
+        el.classList.remove('active');
+        if (parseInt(el.dataset.step) === n) el.classList.add('active');
+    });
+
+    // If going to step 4, prepare preview
+    if (n === 4) {
+        document.getElementById('previewContent').classList.remove('hidden');
+        document.getElementById('csdPasswordGroup').classList.remove('hidden');
+        document.getElementById('previewHelp').classList.add('hidden');
+    }
+}
+
+function renderWizard() {
+    goToStep(AppState.currentStep || 1);
+}
+
+async function checkContinueStep1() {
+    await CsfStep.saveAndContinue();
+    goToStep(2);
+}
+
+function checkContinueStep2() {
+    const data = VerifyStep.getData();
+    AppState.emisor = {
+        rfc: data.rfc,
+        nombre: data.nombre,
+        cp: data.cp,
+        regimen: data.regimen_codigo,
+        regimen_full: data.regimen_full,
+    };
+    goToStep(3);
+}
+
+async function previewInvoice() {
+    AppState.conceptos = InvoiceForm.collectData();
+    AppState.cliente = InvoiceForm.collectClientData();
+    goToStep(4);
+
+    // Create draft
+    await TimbradoStep.submit('draft');
+}
+
+async function stampDirect() {
+    AppState.conceptos = InvoiceForm.collectData();
+    AppState.cliente = InvoiceForm.collectClientData();
+    goToStep(4);
+    document.getElementById('previewContent').classList.remove('hidden');
+    document.getElementById('csdPasswordGroup').classList.remove('hidden');
+    document.getElementById('previewHelp').classList.add('hidden');
+
+    // Build preview numbers
+    const t = AppState.totals();
+    document.getElementById('previewSubtotal').textContent = formatMoney(t.subtotal);
+    document.getElementById('previewIVA').textContent = formatMoney(t.iva);
+    document.getElementById('previewTotal').textContent = formatMoney(t.total);
+
+    // Now stamp
+    await TimbradoStep.submit('stamp');
+}
+
+function downloadResult(type) {
+    const invId = TimbradoStep.lastResult?.invoice_id;
+    if (invId) {
+        window.open(api.downloadUrl(`/invoices/${invId}/${type}`), '_blank');
+    }
+}
+
+function newInvoice() {
+    AppState.reset();
+    goToStep(1);
+    document.getElementById('csfDropZone').classList.remove('hidden');
+    document.getElementById('csfResult').classList.add('hidden');
+    document.getElementById('csfConfidence').classList.add('hidden');
+    document.getElementById('step1Next').disabled = true;
+    document.getElementById('resultSuccess').classList.add('hidden');
+    document.getElementById('resultError').classList.add('hidden');
+    document.getElementById('previewContent').classList.add('hidden');
+    document.getElementById('csdPasswordGroup').classList.add('hidden');
+    document.getElementById('previewHelp').classList.remove('hidden');
+    CsfStep.extractedData = null;
+}
+
+/* ===== Init ===== */
+document.addEventListener('DOMContentLoaded', () => {
+    CsfStep.init();
+    InvoiceForm.init();
+    navigate('nueva');
+});
+</script>
+
+</body>
+</html>
